@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Link Risk Analyzer</title>
+    <!-- Modern font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo-icon">🛡️</div>
+            <h1>Smart Link Risk Analyzer</h1>
+            <p>Analyze any URL to instantly detect potential phishing, scams, or malicious intent.</p>
+        </header>
+
+        <main>
+            <form id="analyzer-form">
+                <div class="input-wrapper">
+                    <input type="text" id="url-input" placeholder="https://example.com" required autocomplete="off">
+                    <button type="submit" id="analyze-btn">
+                        <span class="btn-text">Check Risk</span>
+                        <div class="loader" id="btn-loader"></div>
+                    </button>
+                </div>
+                <div class="error-msg" id="error-msg"></div>
+            </form>
+
+            <!-- Results Section -->
+            <div id="results" class="results-container hidden">
+                <div class="score-card" id="score-card">
+                    <div class="progress-ring-container">
+                        <svg class="progress-ring" width="120" height="120">
+                            <circle class="progress-ring__circle-bg" stroke="rgba(255,255,255,0.1)" stroke-width="10" fill="transparent" r="50" cx="60" cy="60"/>
+                            <circle id="progress-ring-circle" class="progress-ring__circle" stroke="white" stroke-width="10" fill="transparent" r="50" cx="60" cy="60"/>
+                        </svg>
+                        <div class="score-text">
+                            <span id="risk-percentage">0%</span>
+                            <span class="score-label">Risk</span>
+                        </div>
+                    </div>
+                    <div class="status-info">
+                        <h2>Status: <span id="status-text">Safe</span></h2>
+                        <p class="domain-text">Domain: <strong id="domain-name">example.com</strong></p>
+                    </div>
+                </div>
+
+                <div class="details-grid">
+                    <div class="detail-card">
+                        <span class="icon">📅</span>
+                        <h3>Domain Age</h3>
+                        <p id="domain-age">Unknown</p>
+                    </div>
+                    <div class="detail-card">
+                        <span class="icon">🔒</span>
+                        <h3>Connection</h3>
+                        <p id="https-status">Secure</p>
+                    </div>
+                </div>
+
+                <div class="risks-list-container">
+                    <h3>Risk Factors Detected</h3>
+                    <ul id="risks-list" class="risks-list"></ul>
+                </div>
+
+                <div class="action-warning" id="action-warning">
+                    <p>⚠️ <strong>Warning:</strong> We recommend you do NOT open this link as it exhibits high-risk properties.</p>
+                </div>
+            </div>
+        </main>
+        
+        <footer>
+            <p>Built for security awareness. Do not rely entirely on automated scans.</p>
+        </footer>
+    </div>
+
+    <script>
+        document.getElementById('analyzer-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const urlInput = document.getElementById('url-input').value.trim();
+            const btn = document.getElementById('analyze-btn');
+            const errorMsg = document.getElementById('error-msg');
+            const resultsContainer = document.getElementById('results');
+            
+            if(!urlInput) {
+                errorMsg.textContent = "Please enter a valid URL.";
+                return;
+            }
+
+            // Reset UI
+            errorMsg.textContent = "";
+            btn.classList.add('loading');
+            resultsContainer.classList.add('hidden');
+
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: urlInput })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && !data.error) {
+                    displayResults(data);
+                } else {
+                    errorMsg.textContent = data.error || "An error occurred during analysis.";
+                }
+            } catch (error) {
+                errorMsg.textContent = "Failed to connect to the analysis server.";
+            } finally {
+                btn.classList.remove('loading');
+            }
+        });
+
+        function displayResults(data) {
+            const resultsContainer = document.getElementById('results');
+            const scoreCard = document.getElementById('score-card');
+            const statusText = document.getElementById('status-text');
+            const progressCircle = document.getElementById('progress-ring-circle');
+            const warningBox = document.getElementById('action-warning');
+            const risksList = document.getElementById('risks-list');
+
+            // Set basic texts
+            document.getElementById('risk-percentage').textContent = data.risk_percentage + "%";
+            document.getElementById('domain-name').textContent = data.domain;
+            document.getElementById('domain-age').textContent = data.domain_age;
+            document.getElementById('https-status').textContent = data.https_status;
+            statusText.textContent = data.status;
+
+            // Clear previous styles and list
+            scoreCard.className = 'score-card'; 
+            risksList.innerHTML = '';
+            
+            // Populate risks
+            if(data.risks && data.risks.length > 0) {
+                data.risks.forEach(risk => {
+                    const li = document.createElement('li');
+                    li.textContent = risk;
+                    risksList.appendChild(li);
+                });
+            }
+
+            // Animate progress circle
+            const radius = progressCircle.r.baseVal.value;
+            const circumference = radius * 2 * Math.PI;
+            progressCircle.style.strokeDasharray = `${circumference} ${circumference}`;
+            const offset = circumference - (data.risk_percentage / 100) * circumference;
+            
+            // Set colors based on status
+            let color = '';
+            if (data.status === 'Safe') {
+                scoreCard.classList.add('safe');
+                color = '#22c55e'; // Green
+                warningBox.style.display = 'none';
+            } else if (data.status === 'Suspicious') {
+                scoreCard.classList.add('suspicious');
+                color = '#eab308'; // Yellow
+                warningBox.style.display = 'none';
+            } else {
+                scoreCard.classList.add('dangerous');
+                color = '#ef4444'; // Red
+                warningBox.style.display = 'block';
+            }
+
+            progressCircle.style.stroke = color;
+
+            // Trigger reflow to animate stroke
+            setTimeout(() => {
+                progressCircle.style.strokeDashoffset = offset;
+            }, 50);
+
+            resultsContainer.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
